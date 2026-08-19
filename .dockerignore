@@ -1,0 +1,13 @@
+# Keep the build context small and avoid leaking local state into the image.
+.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.git/
+.gitignore
+.idea/
+.env
+.mem0/
+qdrant_storage/
+*.md
+!README.md

@@ -1,0 +1,57 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: mcp-mem0-qdrant
+    ports:
+      - "6333:6333"   # REST / HTTP
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    restart: unless-stopped
+
+  # The MCP server (streamable-HTTP on :8080/mcp).
+  #   docker compose up -d --build server
+  server:
+    build:
+      context: .
+      target: runtime
+    container_name: mcp-mem0-server
+    depends_on:
+      - qdrant
+    env_file:
+      # App config; copy .env.example -> .env first. `required: false` keeps
+      # other compose commands working when .env is absent (Compose v2.24+).
+      - path: .env
+        required: false
+    environment:
+      # Talk to the qdrant service over the compose network, and bind publicly
+      # inside the container. These override anything in .env.
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8080"
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: "6333"
+      # Falls back to the host env / project .env for interpolation.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  # Test runner. Unit tests need no Qdrant/keys:
+  #   docker compose run --rm tests
+  # End-to-end smoke against the running server + Qdrant (needs an embedder key):
+  #   docker compose run --rm tests python tests/smoke.py
+  tests:
+    build:
+      context: .
+      target: test
+    profiles: ["test"]        # not started by `docker compose up`
+    depends_on:
+      - qdrant
+    environment:
+      MCP_URL: http://server:8080/mcp
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: "6333"
+    # Default command (pytest -q) comes from the Dockerfile `test` stage.
+
+volumes:
+  qdrant_storage:
